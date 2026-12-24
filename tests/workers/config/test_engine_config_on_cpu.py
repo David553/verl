@@ -54,6 +54,11 @@ class TestMcoreEngineConfig:
         with pytest.raises(ValueError, match="use_fused_kernels=True"):
             McoreEngineConfig(response_only_logits=True, use_fused_kernels=True)
 
+        # Post-init synchronization in TrainingWorker.__init__ mutates engine_config.use_fused_kernels from model_config
+        with pytest.raises(ValueError, match="use_fused_kernels=True"):
+            enabled_cfg.use_fused_kernels = True
+        assert enabled_cfg.use_fused_kernels is False
+
         with pytest.raises(ValueError, match="context_parallel_size=1"):
             McoreEngineConfig(response_only_logits=True, context_parallel_size=2)
 

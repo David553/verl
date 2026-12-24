@@ -238,6 +238,14 @@ class McoreEngineConfig(EngineConfig):
     strategy: str = "megatron"
     qat: QATEngineConfig = field(default_factory=QATEngineConfig)
 
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name == "use_fused_kernels" and bool(value) and self.__dict__.get("response_only_logits", False):
+            raise ValueError(
+                "response_only_logits=True is for the unfused LM-head path and cannot be combined with "
+                "use_fused_kernels=True"
+            )
+        super().__setattr__(name, value)
+
     def __post_init__(self) -> None:
         super().__post_init__()
         """config validation logics go here"""

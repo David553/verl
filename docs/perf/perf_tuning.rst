@@ -401,13 +401,17 @@ This enables entropy recomputation specifically for the entropy calculation, low
 Sparse response-only LM-head logits in Megatron for long-context RL
 -------------------------------------------------------------------
 
-On Megatron's default unfused THD path (``use_fused_kernels=False``), long-context or multi-turn agent trajectories often have tens of thousands of prompt and tool-observation tokens whose logits are masked out by ``loss_mask``. Materializing ``[1, T_padded, vocab_size // tp_size]`` logits and FP32 cross-entropy / entropy buffers across all prompt tokens can consume 10--20+ GiB of HBM per GPU for large-vocabulary models (e.g., 150K--250K vocabulary).
+On Megatron's unfused THD path (``actor_rollout_ref.model.use_fused_kernels=False``; note that PPO enables ``model.use_fused_kernels=True`` by default), long-context or multi-turn agent trajectories often have tens of thousands of prompt and tool-observation tokens whose logits are masked out by ``loss_mask``. Materializing ``[1, T_padded, vocab_size // tp_size]`` logits and FP32 cross-entropy / entropy buffers across all prompt tokens can consume 10--20+ GiB of HBM per GPU for large-vocabulary models (e.g., 150K--250K vocabulary).
 
 When fused LM-head kernels are disabled or unavailable for a model architecture, you can project the LM head and compute ``log_probs`` / ``entropy`` / ``sum_pi_squared`` only on ``loss_mask != 0`` token positions:
 
 .. code-block:: bash
 
+   actor_rollout_ref.model.use_fused_kernels=False \
    actor_rollout_ref.actor.megatron.response_only_logits=True \
    actor_rollout_ref.ref.megatron.response_only_logits=True
 
 This option defaults to ``False``, preserves bit-exact log-probabilities, entropies, and gradients on all active tokens, supports ``TP >= 1`` (with or without ``sequence_parallel``) and ``PP >= 1``, and requires ``use_fused_kernels=False``, ``context_parallel_size=1``, and ``dynamic_context_parallel=False``.
+
+.. note::
+   Full logits are still materialized when Multi-Token Prediction (MTP) training is active (which bypasses sparse projection directly without emitting a fallback warning), or when top-k distillation, score centering, ``defer_embedding_wgrad_compute=True``, LoRA-wrapped ``output_layer``, or unsupported custom output layers are used (which log a one-time fallback warning).

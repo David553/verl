@@ -150,8 +150,10 @@ def mcore_models(monkeypatch):
 
     monkeypatch.setattr(rol.mpu, "get_context_parallel_world_size", lambda: 1, raising=False)
     monkeypatch.setattr(rol.mpu, "get_context_parallel_rank", lambda: 0, raising=False)
+    monkeypatch.setattr(rol.mpu, "get_context_parallel_group", lambda: None, raising=False)
     monkeypatch.setattr(util_mod.mpu, "get_context_parallel_world_size", lambda: 1, raising=False)
     monkeypatch.setattr(util_mod.mpu, "get_context_parallel_rank", lambda: 0, raising=False)
+    monkeypatch.setattr(util_mod.mpu, "get_context_parallel_group", lambda: None, raising=False)
     monkeypatch.setattr(util_mod.mpu, "get_tensor_model_parallel_world_size", lambda: 1, raising=False)
 
     yield rol, mf, util_mod
@@ -569,3 +571,13 @@ def test_tp2_sequence_parallel_output_layer_forward_backward_equivalence(mcore_m
 
     torch.testing.assert_close(h0_shared.grad, ref_h.grad[:chunk], rtol=1e-12, atol=1e-12)
     torch.testing.assert_close(h1_shared.grad, ref_h.grad[chunk:], rtol=1e-12, atol=1e-12)
+
+
+def test_defer_embedding_wgrad_compute_falls_back_to_dense_logits(mcore_models):
+    """Models with defer_embedding_wgrad_compute=True skip sparse projection so deferred wgrad drains stay valid."""
+    rol, _, _ = mcore_models
+    model = _ToyTHDGPTModel(vocab_size=17, hidden_size=8)
+    assert rol.find_sparse_compatible_output_layer(model) is model.output_layer
+
+    model.config.defer_embedding_wgrad_compute = True
+    assert rol.find_sparse_compatible_output_layer(model) is None

@@ -55,6 +55,8 @@ def find_sparse_compatible_output_layer(model: torch.nn.Module) -> Optional[torc
         lm = unwrapped
     if not getattr(lm, "post_process", False):
         return None
+    if getattr(getattr(lm, "config", None), "defer_embedding_wgrad_compute", False):
+        return None
     layer = getattr(lm, "output_layer", None)
     if layer is None:
         return None
@@ -187,7 +189,8 @@ def prepare_thd_response_only_selection(
         return None
     if find_sparse_compatible_output_layer(model) is None:
         logger.warning_once(
-            "response_only_logits=True requires a standard Megatron output_layer without LoRA; using full logits."
+            "response_only_logits=True requires a standard Megatron output_layer without LoRA or "
+            "defer_embedding_wgrad_compute; using full logits."
         )
         return None
     selection = build_thd_response_selection(
